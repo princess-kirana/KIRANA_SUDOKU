@@ -1,0 +1,41 @@
+name: Build APK KIRANA SUDOKU
+on:
+  push: { branches: [main], paths: [index.html, .github/workflows/apk.yml] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Kunci tanda tangan (dibuat sekali)
+        run: |
+          if [ ! -f kirana.keystore ]; then
+            keytool -genkeypair -keystore kirana.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname CN=Kirana
+            git config user.name kirana-bot
+            git config user.email bot@users.noreply.github.com
+            git add kirana.keystore && git commit -m "Tambah kunci APK" && git push
+          fi
+          mkdir -p ~/.android && cp kirana.keystore ~/.android/debug.keystore
+      - name: Siapkan proyek
+        run: |
+          mkdir -p app/www && cp index.html app/www/
+          sed -i "s/const VERSI='[^']*';let REPO='';/const VERSI='2.${{ github.run_number }}';let REPO='${{ github.repository }}';/" app/www/index.html
+          cd app && npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "KIRANA SUDOKU" com.kirana.sudoku --web-dir www
+          npx cap add android
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/></manifest>#' android/app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"2.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -o "ICON='data:image/jpeg;base64,[^']*" www/index.html | cut -d, -f2 | base64 -d > icon.jpg
+          for f in android/app/src/main/res/mipmap-*/ic_launcher*.png; do convert icon.jpg -resize "$(identify -format '%wx%h' $f)!" $f; done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+      - name: Build
+        run: cd app/android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../../KiranaSudoku.apk
+      - name: Terbitkan
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v2.${{ github.run_number }}" KiranaSudoku.apk --title "KIRANA SUDOKU 2.${{ github.run_number }}" --latest
