@@ -24,7 +24,7 @@ jobs:
       - name: Siapkan proyek
         run: |
           mkdir -p app/www && cp index.html app/www/
-          sed -i "s/const VERSI='[^']*';let REPO='';/const VERSI='2.${{ github.run_number }}';let REPO='${{ github.repository }}';/" app/www/index.html
+          sed -i "s|const VERSI='[^']*';let REPO='';|const VERSI='2.${{ github.run_number }}';let REPO='${{ github.repository }}';|" app/www/index.html
           cd app && npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "KIRANA SUDOKU" com.kirana.sudoku --web-dir www
